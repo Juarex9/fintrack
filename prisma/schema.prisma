@@ -1,0 +1,122 @@
+// FinTrack Database Schema
+// Models the data structure for personal finance tracking
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User (for future auth - keeping simple for now)
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  categories   Category[]
+  transactions Transaction[]
+  budgets      MonthlyBudget[]
+  goals        Goal[]
+  settings     AppSettings?
+}
+
+// Categories (income/expense types)
+model Category {
+  id        String   @id @default(cuid())
+  name      String
+  kind      String   // "income" | "expense"
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  // Relations
+  transactions Transaction[]
+  budgetLimits BudgetCategoryLimit[]
+
+  @@unique([name, userId])
+}
+
+// Transactions
+model Transaction {
+  id          String   @id @default(cuid())
+  type        String   // "income" | "expense"
+  amount     Int      // stored as cents to avoid floating point
+  date       String   // YYYY-MM-DD
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  note       String?
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([userId, date])
+  @@index([userId, type])
+}
+
+// Monthly Budgets
+model MonthlyBudget {
+  id                 String   @id @default(cuid())
+  month              String   // YYYY-MM
+  totalAmount        Int      // stored as cents
+  warningThreshold  Float    @default(0.8)
+  userId             String
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  // Relations
+  categoryLimits     BudgetCategoryLimit[]
+
+  @@unique([month, userId])
+}
+
+// Budget limits per category
+model BudgetCategoryLimit {
+  id              String        @id @default(cuid())
+  budgetId        String
+  budget          MonthlyBudget @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+  categoryId      String
+  category        Category      @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  limitAmount     Int            // stored as cents
+
+  @@unique([budgetId, categoryId])
+}
+
+// Savings Goals
+model Goal {
+  id           String   @id @default(cuid())
+  name         String
+  targetAmount Int      // stored as cents
+  currentAmount Int     @default(0)
+  deadline     String?  // YYYY-MM-DD
+  priority     String   @default("medium") // "low" | "medium" | "high"
+  status       String   @default("active")  // "active" | "paused" | "done"
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([userId, status])
+}
+
+// App Settings
+model AppSettings {
+  id                    String   @id @default(cuid())
+  userId               String   @unique
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  language            String   @default("es")
+  currency            String   @default("ARS")
+  weekStartsOn        String   @default("monday")
+  budgetAlertsEnabled Boolean  @default(true)
+  budgetWarningThreshold Float @default(0.8)
+  theme               String   @default("dark")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
